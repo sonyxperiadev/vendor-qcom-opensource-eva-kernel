@@ -11,6 +11,11 @@
 #include "cvp_hfi_api.h"
 #include "cvp_comm_def.h"
 
+enum core_gdsc_dest {
+	TO_SW_CTRL = 0x0,
+	TO_HW_CTRL = 0x1
+};
+
 #define HFI_CMD_SESSION_CVP_START	\
 	(HFI_DOMAIN_BASE_CVP + HFI_ARCH_COMMON_OFFSET +	\
 	HFI_CMD_START_OFFSET + 0x1000)

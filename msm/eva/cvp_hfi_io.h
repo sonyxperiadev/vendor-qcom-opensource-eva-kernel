@@ -5,6 +5,14 @@
  */
 #include "cvp_comm_def.h"
 
+#ifdef CONFIG_EVA_WAIPIO
+#include "cvp_waipio_io.h"
+#endif
+
+#ifdef CONFIG_EVA_KALAMA
+#include "cvp_kalama_io.h"
+#endif
+
 #ifdef CONFIG_EVA_PINEAPPLE
 #include "cvp_lanai_io.h"
 #endif

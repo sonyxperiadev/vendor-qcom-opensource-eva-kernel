@@ -645,7 +645,8 @@ static void hfi_process_sys_get_prop_image_version(
 	u8 *str_image_version;
 	int req_bytes;
 
-	req_bytes = pkt->size - sizeof(*pkt);
+	/* pkt->rg_property_data is a fixed-size buffer: count from the header */
+	req_bytes = pkt->size - offsetof(typeof(*pkt), rg_property_data);
 	if (req_bytes < (signed int)version_string_size ||
 			!pkt->rg_property_data[1] ||
 			pkt->num_properties > 1) {

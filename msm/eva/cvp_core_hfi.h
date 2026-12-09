@@ -152,6 +152,12 @@ struct cvp_iface_q_info {
 #define iris_hfi_for_each_regulator(__device, __rinfo) \
 	iris_hfi_for_each_thing(__device, __rinfo, regulator)
 
+#define iris_hfi_for_each_pwr_domain(__device, __pdinfo) \
+	iris_hfi_for_each_thing(__device, __pdinfo, pd)
+
+#define iris_hfi_for_each_pwr_domain_reverse(__device, __pdinfo) \
+	iris_hfi_for_each_thing_reverse(__device, __pdinfo, pd)
+
 #define iris_hfi_for_each_regulator_reverse(__device, __rinfo) \
 	iris_hfi_for_each_thing_reverse(__device, __rinfo, regulator)
 

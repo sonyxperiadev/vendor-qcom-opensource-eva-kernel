@@ -9,6 +9,7 @@
 #include <linux/slab.h>
 #include <linux/sort.h>
 #include <linux/of_reserved_mem.h>
+#include <linux/pm_domain.h>
 #include "msm_cvp_debug.h"
 #include "msm_cvp_resources.h"
 #include "msm_cvp_res_parse.h"
@@ -99,6 +100,26 @@ static inline void msm_cvp_free_regulator_table(
 	res->regulator_set.count = 0;
 }
 
+static inline void msm_cvp_free_pd_table(
+			struct msm_cvp_platform_resources *res)
+{
+	int i = 0;
+
+	for (i = 0; i < res->pd_set.count; ++i) {
+		struct power_domain_info *pd_info =
+			&res->pd_set.pd_tbl[i];
+
+		if (!IS_ERR_OR_NULL(pd_info->pd_device))
+			dev_pm_domain_detach(pd_info->pd_device, true);
+
+		pd_info->name = NULL;
+		pd_info->pd_device = NULL;
+	}
+
+	res->pd_set.pd_tbl = NULL;
+	res->pd_set.count = 0;
+}
+
 static inline void msm_cvp_free_clock_table(
 			struct msm_cvp_platform_resources *res)
 {
@@ -110,7 +131,10 @@ void msm_cvp_free_platform_resources(
 			struct msm_cvp_platform_resources *res)
 {
 	msm_cvp_free_clock_table(res);
-	msm_cvp_free_regulator_table(res);
+	if (res->gdsc_framework_type)
+		msm_cvp_free_pd_table(res);
+	else
+		msm_cvp_free_regulator_table(res);
 	msm_cvp_free_allowed_clocks_table(res);
 	msm_cvp_free_reg_table(res);
 	msm_cvp_free_qdss_addr_table(res);
@@ -640,6 +664,90 @@ err_reg_tbl_alloc:
 	return rc;
 }
 
+static int msm_cvp_load_PD_table(
+		struct msm_cvp_platform_resources *res)
+{
+	int rc = 0, count, i;
+	struct platform_device *pdev = res->pdev;
+	struct power_domain_set *pd_set = &res->pd_set;
+	struct device_node *dt_of_node = pdev->dev.of_node;
+	u32 *gdsc_has_hw_pc = NULL;
+
+	pd_set->count = 0;
+	pd_set->pd_tbl = NULL;
+
+	count = of_property_count_strings(dt_of_node, "power-domain-names");
+	if (count <= 0) {
+		dprintk(CVP_ERR,
+			"Can't parse power domain, count %d\n", count);
+		return -EINVAL;
+	}
+
+	pd_set->pd_tbl = devm_kcalloc(&pdev->dev, count,
+			sizeof(*pd_set->pd_tbl), GFP_KERNEL);
+	if (!pd_set->pd_tbl) {
+		dprintk(CVP_ERR,
+			"Failed to alloc memory for power domain table\n");
+		return -ENOMEM;
+	}
+
+	gdsc_has_hw_pc = devm_kcalloc(&pdev->dev, count,
+			sizeof(*gdsc_has_hw_pc), GFP_KERNEL);
+	if (!gdsc_has_hw_pc) {
+		dprintk(CVP_ERR, "No memory to read gdsc_has_hw_pc properties\n");
+		rc = -ENOMEM;
+		goto err_pd_tbl;
+	}
+
+	rc = of_property_read_u32_array(dt_of_node,
+			"gdsc_has_hw_pc", gdsc_has_hw_pc, count);
+	if (rc) {
+		dprintk(CVP_ERR, "Failed to read gdsc_has_hw_pc properties: %d\n", rc);
+		goto err_pd_tbl;
+	}
+
+	for (i = 0; i < count; i++) {
+		struct power_domain_info *pd_info = &pd_set->pd_tbl[i];
+
+		pd_info->has_hw_power_collapse = !!gdsc_has_hw_pc[i];
+
+		rc = of_property_read_string_index(dt_of_node,
+			"power-domain-names", i, &pd_info->name);
+		if (rc) {
+			dprintk(CVP_ERR, "Failed to read pd name: %d\n", rc);
+			goto err_pd_tbl;
+		}
+
+		pd_info->pd_device = dev_pm_domain_attach_by_name(&pdev->dev,
+								pd_info->name);
+		if (IS_ERR_OR_NULL(pd_info->pd_device)) {
+			rc = pd_info->pd_device ?
+				PTR_ERR(pd_info->pd_device) : -ENODEV;
+			pd_info->pd_device = NULL;
+			dprintk(CVP_ERR,
+				"dev_pm_domain_attach_by_name failed: %s, rc %d\n",
+				pd_info->name, rc);
+			goto err_pd_tbl;
+		}
+		/* Count only attached entries so the error path detaches them */
+		pd_set->count++;
+
+		dprintk(CVP_CORE,
+			"%s: attached power domain %s: h/w collapse = %s\n",
+			__func__, pd_info->name,
+			pd_info->has_hw_power_collapse ? "yes" : "no");
+	}
+
+	devm_kfree(&pdev->dev, gdsc_has_hw_pc);
+	return 0;
+
+err_pd_tbl:
+	if (gdsc_has_hw_pc)
+		devm_kfree(&pdev->dev, gdsc_has_hw_pc);
+	msm_cvp_free_pd_table(res);
+	return rc;
+}
+
 static int msm_cvp_load_clock_table(
 		struct msm_cvp_platform_resources *res)
 {
@@ -898,7 +1006,7 @@ int cvp_read_platform_resources_from_dt(
 		__func__, res->irq);
 
 	//Parsing for WD interrupt
-	res->irq_wd = platform_get_irq(pdev, 1);
+	res->irq_wd = platform_get_irq_optional(pdev, 1);
 
 	dprintk(CVP_CORE, "%s: res->irq_wd:%d \n",
 		__func__, res->irq_wd);
@@ -934,9 +1042,32 @@ int cvp_read_platform_resources_from_dt(
 
 	rc = msm_cvp_load_gcc_regs(res);
 
-	rc = msm_cvp_load_regulator_table(res);
+	rc = of_property_read_u32(pdev->dev.of_node, "framework-type",
+				  &res->gdsc_framework_type);
 	if (rc) {
-		dprintk(CVP_ERR, "Failed to load list of regulators %d\n", rc);
+		dprintk(CVP_CORE,
+			"framework-type not set, use regulator framework for GDSC\n");
+		res->gdsc_framework_type = 0;
+	}
+
+	if (res->gdsc_framework_type == 0) {
+		dprintk(CVP_CORE, "Framework type to control GDSC: regulator\n");
+		rc = msm_cvp_load_regulator_table(res);
+		if (rc) {
+			dprintk(CVP_ERR, "Failed to load list of regulators %d\n", rc);
+			goto err_load_regulator_table;
+		}
+	} else if (res->gdsc_framework_type == 1) {
+		dprintk(CVP_CORE, "Framework type to control GDSC: GenPD\n");
+		rc = msm_cvp_load_PD_table(res);
+		if (rc) {
+			dprintk(CVP_ERR, "Failed to load list of power domains %d\n", rc);
+			goto err_load_regulator_table;
+		}
+	} else {
+		dprintk(CVP_ERR, "Invalid framework-type %u\n",
+			res->gdsc_framework_type);
+		rc = -EINVAL;
 		goto err_load_regulator_table;
 	}
 
@@ -979,7 +1110,10 @@ err_load_reset_table:
 err_load_allowed_clocks_table:
 	msm_cvp_free_clock_table(res);
 err_load_clock_table:
-	msm_cvp_free_regulator_table(res);
+	if (res->gdsc_framework_type)
+		msm_cvp_free_pd_table(res);
+	else
+		msm_cvp_free_regulator_table(res);
 err_load_regulator_table:
 	msm_cvp_free_reg_table(res);
 err_load_reg_table:

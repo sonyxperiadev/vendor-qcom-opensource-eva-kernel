@@ -16,15 +16,15 @@ ccflags-y += -I$(EVA_ROOT)/msm/eva/ \
 
 ccflags-y += -Wno-format -Wno-undef
 
-#ifeq ($(CONFIG_ARCH_WAIPIO), y)
-#include $(EVA_ROOT)/config/waipioeva.conf
-#LINUXINCLUDE += -include $(EVA_ROOT)/config/waipioevaconf.h
-#endif
+ifeq ($(CONFIG_ARCH_WAIPIO), y)
+include $(EVA_ROOT)/config/waipioeva.conf
+LINUXINCLUDE += -include $(EVA_ROOT)/config/waipioevaconf.h
+endif
 
-#ifeq ($(CONFIG_ARCH_KALAMA), y)
-#include $(EVA_ROOT)/config/kalamaeva.conf
-#LINUXINCLUDE += -include $(EVA_ROOT)/config/kalamaevaconf.h
-#endif
+ifeq ($(CONFIG_ARCH_KALAMA), y)
+include $(EVA_ROOT)/config/kalamaeva.conf
+LINUXINCLUDE += -include $(EVA_ROOT)/config/kalamaevaconf.h
+endif
 
 ifeq ($(CONFIG_ARCH_PINEAPPLE), y)
 include $(EVA_ROOT)/config/pineappleeva.conf

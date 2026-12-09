@@ -171,11 +171,16 @@ static int msm_cvp_vm_init_reg_and_irq(struct iris_hfi_device *device,
 		goto error_irq_fail;
 	}
 
-	rc = request_irq(res->irq_wd, iris_hfi_isr_wd, IRQF_TRIGGER_HIGH,
-			"msm_cvp", device);
-	if (unlikely(rc)) {
-		dprintk(CVP_ERR, "() :request_irq for WD failed\n");
-		goto error_irq_fail;
+	/* EVA 2.x reports WD through the main IRQ */
+	if ((int)res->irq_wd > 0) {
+		rc = request_irq(res->irq_wd, iris_hfi_isr_wd, IRQF_TRIGGER_HIGH,
+				"msm_cvp", device);
+		if (unlikely(rc)) {
+			dprintk(CVP_ERR, "() :request_irq for WD failed\n");
+			goto error_irq_fail;
+		}
+	} else {
+		dprintk(CVP_CORE, "No WD IRQ, rely on main IRQ\n");
 	}
 
 	disable_irq_nosync(res->irq);

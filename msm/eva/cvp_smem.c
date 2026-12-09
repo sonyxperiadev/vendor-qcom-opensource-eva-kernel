@@ -553,6 +553,9 @@ struct context_bank_info *msm_cvp_smem_get_context_bank(
 	else
 		search_str = non_secure_cb;
 
+#ifdef CVP_EVA_V2
+retry:
+#endif
 	list_for_each_entry(cb, &res->context_banks, list) {
 		if (cb->is_secure == is_secure &&
 			!strcmp(search_str, cb->name)) {
@@ -560,6 +563,17 @@ struct context_bank_info *msm_cvp_smem_get_context_bank(
 			break;
 		}
 	}
+
+#ifdef CVP_EVA_V2
+	/*
+	 * EVA 2.x have no dedicated DSP context bank; DSP memory
+	 * is mapped through the non-secure HLOS one there.
+	 */
+	if (!match && search_str == dsp_cb) {
+		search_str = non_secure_cb;
+		goto retry;
+	}
+#endif
 
 	if (!match)
 		dprintk(CVP_ERR,
