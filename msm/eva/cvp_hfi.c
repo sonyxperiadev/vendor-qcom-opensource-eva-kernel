@@ -175,7 +175,7 @@ static struct cvp_hal_ops hal_ops = {
 	.reset_control_acquire_name = __reset_control_acquire,
 	.reset_control_release_name = __reset_control_release,
 };
-#elif CONFIG_EVA_SUN
+#elif defined(CONFIG_EVA_SUN)
 
 /* EVA 4.1 power sequence */
 static int __power_on_controller_v1(struct iris_hfi_device *device);
@@ -5312,7 +5312,7 @@ static const char * const mid_names[16] = {
 	"Invalid",
 	"Invalid"
 };
-#elif CONFIG_EVA_SUN
+#elif defined(CONFIG_EVA_SUN)
 static const char * const mid_names[25] = {
 	"CVP_FW",
 	"ARP_DATA",
@@ -5348,7 +5348,7 @@ static void __print_reg_details_errlog3_low(u32 val)
 
 #if defined(CONFIG_EVA_PINEAPPLE) || defined(CVP_EVA_V2)
 	mid = (val >> 5) & 0xF;
-#elif CONFIG_EVA_SUN
+#elif defined(CONFIG_EVA_SUN)
 	mid = (val >> 5) & 0x1F;
 #endif
 	sid = (val >> 2) & 0x7;
@@ -6267,7 +6267,7 @@ static void __dump_noc_regs(struct iris_hfi_device *device)
 	return;
 }
 
-#elif CONFIG_EVA_SUN
+#elif defined(CONFIG_EVA_SUN)
 static int __check_ctl_power_on_v1(struct iris_hfi_device *device)
 {
 	u32 reg;

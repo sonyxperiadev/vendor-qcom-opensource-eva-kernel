@@ -42,3 +42,9 @@ define_tuna()
 
 load(":pineapple.bzl", "define_pineapple")
 define_pineapple()
+
+load(":kalama.bzl", "define_kalama")
+define_kalama()
+
+load(":waipio.bzl", "define_waipio")
+define_waipio()
